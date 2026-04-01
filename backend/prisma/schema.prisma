@@ -1,0 +1,358 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  AGENT
+  USER
+  COMPANY
+}
+
+enum OrderStatus {
+  PENDING
+  PAYMENT_PENDING
+  PAYMENT_FAILED
+  PAID
+  SHIPPING
+  DELIVERED
+  REFUND_PENDING
+  REFUNDED
+  CANCELLED
+  FULFILLED
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum ComplaintPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ContactStatus {
+  LEAD
+  ACTIVE
+  INACTIVE
+}
+
+enum DealStage {
+  PROSPECT
+  QUALIFIED
+  PROPOSAL
+  WON
+  LOST
+}
+
+enum ActivityType {
+  CALL
+  EMAIL
+  MEETING
+}
+
+enum ReminderStatus {
+  PENDING
+  QUEUED
+  SENT
+  FAILED
+}
+
+model Tenant {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+}
+
+model User {
+  id           String     @id @default(cuid())
+  tenantId     String     @default("default")
+  name         String
+  email        String     @unique
+  passwordHash String
+  role         Role       @default(USER)
+  company      Company?   @relation("CompanyOwner")
+  orders       Order[]
+  complaints   Complaint[] @relation("ComplaintAuthor")
+  assignedComplaints Complaint[] @relation("ComplaintAgent")
+  complaintReplies ComplaintReply[]
+  contacts     Contact[]  @relation("ContactOwner")
+  deals        Deal[]     @relation("DealOwner")
+  activities   Activity[] @relation("ActivityCreator")
+  reminders    Reminder[] @relation("ReminderCreator")
+  notifications Notification[]
+  activityLogs AuditLog[]
+  createdAt    DateTime   @default(now())
+  deletedAt    DateTime?
+
+  @@index([role])
+  @@index([tenantId])
+  @@index([tenantId, role])
+}
+
+model Company {
+  id          String   @id @default(cuid())
+  tenantId    String   @default("default")
+  ownerId     String   @unique
+  owner       User     @relation("CompanyOwner", fields: [ownerId], references: [id])
+  name        String
+  description String?
+  phone       String?
+  address     String?
+  products    Product[]
+  complaints  Complaint[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([name])
+  @@index([tenantId, ownerId])
+  @@index([tenantId, createdAt])
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  tenantId    String   @default("default")
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id])
+  name        String
+  description String?
+  price       Float
+  stock       Int      @default(0)
+  lowStockThreshold Int @default(5)
+  lowStockNotifiedAt DateTime?
+  isActive    Boolean  @default(true)
+  orderItems  OrderItem[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([companyId])
+  @@index([tenantId, companyId])
+  @@index([tenantId, isActive])
+  @@index([tenantId, createdAt])
+}
+
+model Order {
+  id        String      @id @default(cuid())
+  tenantId  String      @default("default")
+  userId    String
+  user      User        @relation(fields: [userId], references: [id])
+  status    OrderStatus @default(PENDING)
+  statusNote String?
+  total     Float       @default(0)
+  items     OrderItem[]
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([tenantId, userId])
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+}
+
+model OrderItem {
+  id        String   @id @default(cuid())
+  tenantId  String   @default("default")
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id])
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Int
+  unitPrice Float
+  subtotal  Float
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([orderId])
+  @@index([productId])
+  @@index([tenantId, orderId])
+  @@index([tenantId, productId])
+}
+
+model Complaint {
+  id              String          @id @default(cuid())
+  tenantId        String          @default("default")
+  createdById     String
+  createdBy       User            @relation("ComplaintAuthor", fields: [createdById], references: [id])
+  companyId       String?
+  company         Company?        @relation(fields: [companyId], references: [id])
+  subject         String
+  message         String
+  status          ComplaintStatus @default(OPEN)
+  priority        ComplaintPriority @default(MEDIUM)
+  slaDueAt        DateTime?
+  internalNote    String?
+  resolvedAt      DateTime?
+  assignedAgentId String?
+  assignedAgent   User?           @relation("ComplaintAgent", fields: [assignedAgentId], references: [id])
+  replies         ComplaintReply[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([tenantId])
+  @@index([createdById])
+  @@index([companyId])
+  @@index([status])
+  @@index([tenantId, status])
+  @@index([tenantId, priority])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, assignedAgentId])
+}
+
+model ComplaintReply {
+  id          String    @id @default(cuid())
+  tenantId    String    @default("default")
+  complaintId String
+  complaint   Complaint @relation(fields: [complaintId], references: [id])
+  authorId    String
+  author      User      @relation(fields: [authorId], references: [id])
+  message     String
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId])
+  @@index([complaintId])
+  @@index([authorId])
+  @@index([tenantId, complaintId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  tenantId   String   @default("default")
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  entityType String
+  entityId   String
+  action     String
+  oldValue   Json?
+  newValue   Json?
+  message    String?
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, entityType])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  tenantId  String   @default("default")
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  message   String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([tenantId, userId, readAt])
+}
+
+model Contact {
+  id        String        @id @default(cuid())
+  tenantId  String        @default("default")
+  ownerId   String?
+  owner     User?         @relation("ContactOwner", fields: [ownerId], references: [id])
+  name      String
+  phone     String?
+  email     String?
+  company   String?
+  status    ContactStatus @default(LEAD)
+  deals     Deal[]
+  activities Activity[]
+  reminders Reminder[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  deletedAt DateTime?
+
+  @@index([tenantId])
+  @@index([ownerId])
+  @@index([status])
+  @@index([tenantId, ownerId])
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+}
+
+model Deal {
+  id                String    @id @default(cuid())
+  tenantId          String    @default("default")
+  ownerId           String?
+  owner             User?     @relation("DealOwner", fields: [ownerId], references: [id])
+  contactId         String?
+  contact           Contact?  @relation(fields: [contactId], references: [id])
+  title             String
+  value             Float     @default(0)
+  stage             DealStage @default(PROSPECT)
+  expectedCloseDate DateTime?
+  activities        Activity[]
+  reminders         Reminder[]
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  @@index([tenantId])
+  @@index([ownerId])
+  @@index([contactId])
+  @@index([stage])
+  @@index([tenantId, ownerId])
+  @@index([tenantId, stage])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, expectedCloseDate])
+}
+
+model Activity {
+  id        String       @id @default(cuid())
+  tenantId  String       @default("default")
+  contactId String?
+  contact   Contact?     @relation(fields: [contactId], references: [id])
+  dealId    String?
+  deal      Deal?        @relation(fields: [dealId], references: [id])
+  type      ActivityType
+  note      String
+  createdBy String
+  creator   User         @relation("ActivityCreator", fields: [createdBy], references: [id])
+  createdAt DateTime     @default(now())
+
+  @@index([tenantId])
+  @@index([createdBy])
+  @@index([contactId])
+  @@index([dealId])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, createdBy])
+}
+
+model Reminder {
+  id        String         @id @default(cuid())
+  tenantId  String         @default("default")
+  contactId String?
+  contact   Contact?       @relation(fields: [contactId], references: [id])
+  dealId    String?
+  deal      Deal?          @relation(fields: [dealId], references: [id])
+  title     String
+  message   String?
+  remindAt  DateTime
+  emailTo   String
+  status    ReminderStatus @default(PENDING)
+  createdBy String
+  creator   User           @relation("ReminderCreator", fields: [createdBy], references: [id])
+  createdAt DateTime       @default(now())
+
+  @@index([tenantId])
+  @@index([createdBy])
+  @@index([status, remindAt])
+  @@index([tenantId, status, remindAt])
+  @@index([tenantId, createdAt])
+}
