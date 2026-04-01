@@ -1,0 +1,64 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: crm_saas_mini
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  backend:
+    build: ./backend
+    environment:
+      PORT: 5000
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/crm_saas_mini?schema=public
+      JWT_SECRET: change-me
+      REDIS_URL: redis://redis:6379
+      RESEND_API_KEY: change-me
+      RESEND_FROM: onboarding@resend.dev
+      ADMIN_NOTIFY_EMAIL: amgaahnshuu@gmail.com
+      APP_BASE_URL: http://localhost:5173
+      DASHBOARD_CACHE_TTL: 60
+    depends_on:
+      - db
+      - redis
+    ports:
+      - "5000:5000"
+
+  worker:
+    build: ./backend
+    command: npm run worker
+    environment:
+      PORT: 5000
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/crm_saas_mini?schema=public
+      JWT_SECRET: change-me
+      REDIS_URL: redis://redis:6379
+      RESEND_API_KEY: change-me
+      RESEND_FROM: onboarding@resend.dev
+      ADMIN_NOTIFY_EMAIL: amgaahnshuu@gmail.com
+      APP_BASE_URL: http://localhost:5173
+      DASHBOARD_CACHE_TTL: 60
+    depends_on:
+      - db
+      - redis
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:5000/api
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  db-data:

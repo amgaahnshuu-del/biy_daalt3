@@ -9,6 +9,16 @@ const router = Router();
 
 const roleEnum = z.enum(['ADMIN', 'AGENT', 'USER', 'COMPANY']);
 const staffRoleEnum = z.enum(['ADMIN', 'AGENT']);
+const createUserSchema = z.object({
+  name: z.string().min(2),
+  email: z.string().email(),
+  password: z.string().min(6),
+  role: roleEnum,
+  companyName: z.string().min(2).optional(),
+  companyDescription: z.string().max(400).optional(),
+  companyPhone: z.string().max(50).optional(),
+  companyAddress: z.string().max(200).optional(),
+});
 
 router.get('/', requirePermission('users', 'read'), asyncHandler(async (req, res) => {
   const roleFilter = req.query.role ? roleEnum.parse(req.query.role) : null;
@@ -49,12 +59,7 @@ router.get('/', requirePermission('users', 'read'), asyncHandler(async (req, res
 }));
 
 router.post('/', requirePermission('users', 'create'), asyncHandler(async (req, res) => {
-  const body = z.object({
-    name: z.string().min(2),
-    email: z.string().email(),
-    password: z.string().min(6),
-    role: staffRoleEnum,
-  }).parse(req.body);
+  const body = createUserSchema.parse(req.body);
 
   const existing = await prisma.user.findUnique({ where: { email: body.email } });
   if (existing) return res.status(400).json({ message: 'Email already exists' });
@@ -72,18 +77,33 @@ router.post('/', requirePermission('users', 'create'), asyncHandler(async (req, 
     select: { id: true, name: true, email: true, role: true },
   });
 
+  let company = null;
+  if (body.role === 'COMPANY') {
+    company = await prisma.company.create({
+      data: {
+        tenantId: req.tenantId,
+        ownerId: item.id,
+        name: body.companyName || body.name,
+        description: body.companyDescription || null,
+        phone: body.companyPhone || null,
+        address: body.companyAddress || null,
+      },
+    });
+  }
+
   void notifyAdmin({
-    subject: `New staff user created: ${item.name}`,
+    subject: `New user created: ${item.name}`,
     html: `
-      <p>A new staff account was created.</p>
+      <p>A new account was created.</p>
       <p><strong>Name:</strong> ${item.name}</p>
       <p><strong>Email:</strong> ${item.email}</p>
       <p><strong>Role:</strong> ${item.role}</p>
+      ${company ? `<p><strong>Company:</strong> ${company.name}</p>` : ''}
       <p><strong>Created by:</strong> ${req.user.name} (${req.user.email})</p>
     `,
   });
 
-  res.status(201).json(item);
+  res.status(201).json({ ...item, company });
 }));
 
 router.patch('/:id/role', requirePermission('users', 'update'), asyncHandler(async (req, res) => {
@@ -101,6 +121,34 @@ router.patch('/:id/role', requirePermission('users', 'update'), asyncHandler(asy
     select: { id: true, name: true, email: true, role: true },
   });
   res.json(item);
+}));
+
+router.delete('/:id', requirePermission('users', 'delete'), asyncHandler(async (req, res) => {
+  const target = await prisma.user.findFirst({
+    where: scopeTenant(req, { id: req.params.id, deletedAt: null }),
+    select: { id: true, role: true },
+  });
+  if (!target) return res.status(404).json({ message: 'User not found' });
+
+  if (target.id === req.user.id) {
+    return res.status(400).json({ message: 'You cannot delete your own account' });
+  }
+
+  if (target.role === 'ADMIN') {
+    const adminCount = await prisma.user.count({
+      where: scopeTenant(req, { role: 'ADMIN', deletedAt: null }),
+    });
+    if (adminCount <= 1) {
+      return res.status(400).json({ message: 'At least one admin must remain' });
+    }
+  }
+
+  await prisma.user.update({
+    where: { id: target.id },
+    data: { deletedAt: new Date() },
+  });
+
+  res.json({ ok: true });
 }));
 
 router.get('/:id/profile', requirePermission('profile', 'read'), asyncHandler(async (req, res) => {

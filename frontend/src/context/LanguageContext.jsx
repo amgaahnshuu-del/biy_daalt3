@@ -58,6 +58,9 @@ const translations = {
     items: 'items',
     users: 'Users',
     agents: 'Agents',
+    admin: 'Admin',
+    agent: 'Agent',
+    user: 'User',
     assignToMe: 'Assign to me',
     companies: 'Companies',
     products: 'Products',
@@ -133,6 +136,7 @@ const translations = {
     directorySubtitle: 'See registered users, companies, and staff.',
     createStaffAccount: 'Create staff account',
     staffCreated: 'Staff member created.',
+    accountCreated: 'Account created.',
     total: 'total',
     staffOnly: 'Directory is available for staff accounts only.',
     loading: 'Loading...',
@@ -231,6 +235,9 @@ const translations = {
     items: 'бараа',
     users: 'Хэрэглэгчид',
     agents: 'Агентууд',
+    admin: 'Admin',
+    agent: 'Agent',
+    user: 'User',
     assignToMe: 'Надад оноох',
     companies: 'Компаниуд',
     products: 'Бараанууд',
@@ -306,6 +313,7 @@ const translations = {
     directorySubtitle: 'Бүртгэгдсэн хэрэглэгч, компани, ажилтнууд.',
     createStaffAccount: 'Ажилтны данс үүсгэх',
     staffCreated: 'Ажилтан үүслээ.',
+    accountCreated: 'Account created.',
     total: 'нийт',
     staffOnly: 'Жагсаалт зөвхөн ажилтны дансанд.',
     loading: 'Ачааллаж байна...',
@@ -375,3 +383,5 @@ export function LanguageProvider({ children }) {
 export function useLanguage() {
   return useContext(LanguageContext);
 }
+
+

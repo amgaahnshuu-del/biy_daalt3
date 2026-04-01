@@ -9,7 +9,7 @@ export default function DirectoryPage() {
   const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   const [users, setUsers] = useState([]);
   const [companies, setCompanies] = useState([]);
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'AGENT' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'USER' });
   const [message, setMessage] = useState('');
   const [userQuery, setUserQuery] = useState('');
   const [companyQuery, setCompanyQuery] = useState('');
@@ -45,16 +45,28 @@ export default function DirectoryPage() {
     }
   }, [selectedCompanyId]);
 
-  const createStaff = async (e) => {
+  const createUser = async (e) => {
     e.preventDefault();
     setMessage('');
     try {
       await api.post('/users', form);
-      setForm({ name: '', email: '', password: '', role: 'AGENT' });
+      setForm({ name: '', email: '', password: '', role: 'USER' });
       load();
-      setMessage(t('staffCreated'));
+      setMessage(t('accountCreated'));
     } catch (err) {
       setMessage(err?.response?.data?.message || 'Creation failed.');
+    }
+  };
+
+  const deleteUser = async (id) => {
+    if (user?.role !== 'ADMIN') return;
+    setMessage('');
+    try {
+      await api.delete(`/users/${id}`);
+      load();
+      setMessage('');
+    } catch (err) {
+      setMessage(err?.response?.data?.message || 'Delete failed.');
     }
   };
 
@@ -80,8 +92,8 @@ export default function DirectoryPage() {
 
       {user?.role === 'ADMIN' && (
         <div className="card section">
-          <h3>{t('createStaffAccount')}</h3>
-          <form className="grid form-grid" onSubmit={createStaff}>
+          <h3>{t('createAccount')}</h3>
+          <form className="grid form-grid" onSubmit={createUser}>
             <input
               placeholder={t('fullName')}
               value={form.name}
@@ -102,10 +114,11 @@ export default function DirectoryPage() {
               required
             />
             <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-              <option value="AGENT">Agent</option>
-              <option value="ADMIN">Admin</option>
+              <option value="USER">{t('user')}</option>
+              <option value="AGENT">{t('agent')}</option>
+              <option value="COMPANY">{t('company')}</option>
             </select>
-            <button className="btn-primary" type="submit">{t('createStaffAccount')}</button>
+            <button className="btn-primary" type="submit">{t('createAccount')}</button>
           </form>
         </div>
       )}
@@ -131,9 +144,21 @@ export default function DirectoryPage() {
                   <p className="row-title">{item.name}</p>
                   <p className="row-subtitle">{item.email}</p>
                 </div>
-                <button className="btn-secondary" type="button" onClick={() => setSelectedUserId(item.id)}>
-                  {item.role}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button className="btn-secondary" type="button" onClick={() => setSelectedUserId(item.id)}>
+                    {t(item.role.toLowerCase())}
+                  </button>
+                  {user?.role === 'ADMIN' && (
+                    <button
+                      className="btn-secondary"
+                      type="button"
+                      onClick={() => deleteUser(item.id)}
+                      disabled={item.id === user?.id}
+                    >
+                      {t('delete')}
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

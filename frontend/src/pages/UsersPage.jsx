@@ -5,11 +5,11 @@ import { useLanguage } from '../context/LanguageContext';
 
 export default function UsersPage() {
   const [items, setItems] = useState([]);
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'SALES' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'USER' });
   const [error, setError] = useState('');
   const { user } = useAuth();
   const { t } = useLanguage();
-  const canManageUsers = ['OWNER', 'ADMIN'].includes(user?.role);
+  const canManageUsers = user?.role === 'ADMIN';
 
   const load = () =>
     api
@@ -21,7 +21,7 @@ export default function UsersPage() {
       .catch((err) => {
         setItems([]);
         if (err?.response?.status === 403) {
-          setError('Only OWNER or ADMIN can manage users.');
+          setError('Only ADMIN can manage users.');
         } else {
           setError(err?.response?.data?.message || 'Failed to load users.');
         }
@@ -31,20 +31,30 @@ export default function UsersPage() {
   const submit = async (e) => {
     e.preventDefault();
     if (!canManageUsers) {
-      setError('Only OWNER or ADMIN can manage users.');
+      setError('Only ADMIN can manage users.');
       return;
     }
     try {
       await api.post('/users', form);
-      setForm({ name: '', email: '', password: '', role: 'SALES' });
+      setForm({ name: '', email: '', password: '', role: 'USER' });
       setError('');
       load();
     } catch (err) {
       if (err?.response?.status === 403) {
-        setError('Only OWNER or ADMIN can manage users.');
+        setError('Only ADMIN can manage users.');
       } else {
         setError(err?.response?.data?.message || 'Failed to create user.');
       }
+    }
+  };
+
+  const removeUser = async (id) => {
+    if (!canManageUsers) return;
+    try {
+      await api.delete(`/users/${id}`);
+      load();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Failed to delete user.');
     }
   };
 
@@ -57,18 +67,31 @@ export default function UsersPage() {
         <input placeholder={t('email')} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         <input type="password" placeholder={t('password')} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-          <option value="ADMIN">{t('admin')}</option>
-          <option value="SALES">{t('sales')}</option>
-          <option value="VIEWER">{t('viewer')}</option>
+          <option value="USER">{t('user')}</option>
+          <option value="AGENT">{t('agent')}</option>
+          <option value="COMPANY">{t('company')}</option>
         </select>
         <button type="submit" disabled={!canManageUsers}>{t('createUser')}</button>
       </form>
       <div className="card space-y-3">
         {items.map((x) => (
           <div key={x.id} className="rounded-xl border border-slate-800 p-3">
-            <div>{x.name}</div>
-            <div className="text-sm text-slate-400">{x.email}</div>
-            <div className="text-sm">{t(x.role.toLowerCase())}</div>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div>{x.name}</div>
+                <div className="text-sm text-slate-400">{x.email}</div>
+                <div className="text-sm">{t(x.role.toLowerCase())}</div>
+              </div>
+              {canManageUsers && (
+                <button
+                  type="button"
+                  onClick={() => removeUser(x.id)}
+                  disabled={x.id === user?.id}
+                >
+                  {t('delete')}
+                </button>
+              )}
+            </div>
           </div>
         ))}
       </div>

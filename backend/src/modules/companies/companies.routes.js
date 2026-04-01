@@ -28,7 +28,7 @@ router.get('/', requirePermission('companies', 'read'), asyncHandler(async (req,
     : {};
 
   const items = await prisma.company.findMany({
-    where: scopeTenant(req, where),
+    where: scopeTenant(req, { ...where, owner: { deletedAt: null } }),
     select: {
       id: true,
       name: true,
@@ -47,7 +47,7 @@ router.get('/', requirePermission('companies', 'read'), asyncHandler(async (req,
 
 router.get('/me', requirePermission('companies', 'read'), asyncHandler(async (req, res) => {
   const company = await prisma.company.findFirst({
-    where: scopeTenant(req, { ownerId: req.user.id }),
+    where: scopeTenant(req, { ownerId: req.user.id, owner: { deletedAt: null } }),
     include: { products: true },
   });
   if (!company) return res.status(404).json({ message: 'Company profile not found' });
@@ -56,7 +56,7 @@ router.get('/me', requirePermission('companies', 'read'), asyncHandler(async (re
 
 router.patch('/me', requirePermission('companies', 'update'), asyncHandler(async (req, res) => {
   const data = updateSchema.parse(req.body);
-  const company = await prisma.company.findFirst({ where: scopeTenant(req, { ownerId: req.user.id }) });
+  const company = await prisma.company.findFirst({ where: scopeTenant(req, { ownerId: req.user.id, owner: { deletedAt: null } }) });
   if (!company) return res.status(404).json({ message: 'Company profile not found' });
 
   const updated = await prisma.company.update({
@@ -68,7 +68,7 @@ router.patch('/me', requirePermission('companies', 'update'), asyncHandler(async
 
 router.get('/:id', requirePermission('companies', 'read'), asyncHandler(async (req, res) => {
   const item = await prisma.company.findFirst({
-    where: scopeTenant(req, { id: req.params.id }),
+    where: scopeTenant(req, { id: req.params.id, owner: { deletedAt: null } }),
     include: {
       products: { where: { isActive: true }, orderBy: { createdAt: 'desc' } },
     },
@@ -79,7 +79,7 @@ router.get('/:id', requirePermission('companies', 'read'), asyncHandler(async (r
 
 async function getCompanyProfile(req, res, companyId) {
   const company = await prisma.company.findFirst({
-    where: scopeTenant(req, { id: companyId }),
+    where: scopeTenant(req, { id: companyId, owner: { deletedAt: null } }),
     include: { products: true },
   });
   if (!company) return res.status(404).json({ message: 'Company not found' });
@@ -170,7 +170,7 @@ router.get('/:id/profile', requirePermission('companies', 'read'), asyncHandler(
 }));
 
 router.get('/me/profile', requirePermission('companies', 'read'), asyncHandler(async (req, res) => {
-  const company = await prisma.company.findFirst({ where: scopeTenant(req, { ownerId: req.user.id }) });
+  const company = await prisma.company.findFirst({ where: scopeTenant(req, { ownerId: req.user.id, owner: { deletedAt: null } }) });
   if (!company) return res.status(404).json({ message: 'Company profile not found' });
   return getCompanyProfile(req, res, company.id);
 }));
