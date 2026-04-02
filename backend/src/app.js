@@ -16,6 +16,7 @@ import dealsRoutes from './modules/deals/deals.routes.js';
 import activitiesRoutes from './modules/activities/activities.routes.js';
 import remindersRoutes from './modules/reminders/reminders.routes.js';
 import csvRoutes from './modules/csv.routes.js';
+import applicationsRoutes from './modules/applications/applications.routes.js';
 
 import { requireAuth } from './middlewares/auth.middleware.js';
 import { tenantContext } from './middlewares/tenant.middleware.js';
@@ -43,6 +44,7 @@ app.use('/api/deals', requireAuth, tenantContext, dealsRoutes);
 app.use('/api/activities', requireAuth, tenantContext, activitiesRoutes);
 app.use('/api/reminders', requireAuth, tenantContext, remindersRoutes);
 app.use('/api/csv', requireAuth, tenantContext, csvRoutes);
+app.use('/api/applications', requireAuth, tenantContext, applicationsRoutes);
 
 app.use(errorMiddleware);
 

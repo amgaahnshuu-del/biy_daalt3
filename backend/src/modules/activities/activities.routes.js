@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../config/db.js';
 import { asyncHandler, dataWithTenant, parsePagination, parseSort, scopeTenant } from '../../utils.js';
 import { requirePermission } from '../../middlewares/auth.middleware.js';
+import { isStaffRole } from '../../config/roles.js';
 
 const router = Router();
 
@@ -16,7 +17,7 @@ const schema = z.object({
 router.get('/', requirePermission('activities', 'read'), asyncHandler(async (req, res) => {
   const { skip, limit } = parsePagination(req.query);
   const orderBy = parseSort(req.query, ['createdAt'], { createdAt: 'desc' });
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
   const items = await prisma.activity.findMany({
     where: scopeTenant(req, isStaff ? {} : { createdBy: req.user.id }),
     include: { contact: true, deal: true, creator: true },

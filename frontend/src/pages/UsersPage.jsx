@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { ROLE, getRoleLabel } from '../utils/roles';
 
 export default function UsersPage() {
   const [items, setItems] = useState([]);
@@ -9,7 +10,7 @@ export default function UsersPage() {
   const [error, setError] = useState('');
   const { user } = useAuth();
   const { t } = useLanguage();
-  const canManageUsers = user?.role === 'ADMIN';
+  const canManageUsers = user?.role === ROLE.ADMIN;
 
   const load = () =>
     api
@@ -67,9 +68,9 @@ export default function UsersPage() {
         <input placeholder={t('email')} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         <input type="password" placeholder={t('password')} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-          <option value="USER">{t('user')}</option>
-          <option value="AGENT">{t('agent')}</option>
-          <option value="COMPANY">{t('company')}</option>
+          <option value={ROLE.USER}>{t('user')}</option>
+          <option value={ROLE.COMPANY_ADMIN}>{t('companyAdmin')}</option>
+          <option value={ROLE.ADMIN}>{t('admin')}</option>
         </select>
         <button type="submit" disabled={!canManageUsers}>{t('createUser')}</button>
       </form>
@@ -80,7 +81,7 @@ export default function UsersPage() {
               <div>
                 <div>{x.name}</div>
                 <div className="text-sm text-slate-400">{x.email}</div>
-                <div className="text-sm">{t(x.role.toLowerCase())}</div>
+                <div className="text-sm">{getRoleLabel(x.role, t)}</div>
               </div>
               {canManageUsers && (
                 <button

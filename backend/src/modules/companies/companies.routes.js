@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../config/db.js';
-import { asyncHandler, parsePagination, parseSort, scopeTenant } from '../../utils.js';
+import { asyncHandler, getCompanyForUser, getCompanyIdForUser, parsePagination, parseSort, scopeTenant } from '../../utils.js';
 import { requirePermission } from '../../middlewares/auth.middleware.js';
+import { isCompanyRole } from '../../config/roles.js';
 
 const router = Router();
 
@@ -46,17 +47,18 @@ router.get('/', requirePermission('companies', 'read'), asyncHandler(async (req,
 }));
 
 router.get('/me', requirePermission('companies', 'read'), asyncHandler(async (req, res) => {
-  const company = await prisma.company.findFirst({
-    where: scopeTenant(req, { ownerId: req.user.id, owner: { deletedAt: null } }),
+  const company = await getCompanyForUser(req.user.id, req.tenantId);
+  if (!company) return res.status(404).json({ message: 'Company profile not found' });
+  const withProducts = await prisma.company.findFirst({
+    where: scopeTenant(req, { id: company.id, owner: { deletedAt: null } }),
     include: { products: true },
   });
-  if (!company) return res.status(404).json({ message: 'Company profile not found' });
-  res.json(company);
+  res.json(withProducts);
 }));
 
 router.patch('/me', requirePermission('companies', 'update'), asyncHandler(async (req, res) => {
   const data = updateSchema.parse(req.body);
-  const company = await prisma.company.findFirst({ where: scopeTenant(req, { ownerId: req.user.id, owner: { deletedAt: null } }) });
+  const company = await getCompanyForUser(req.user.id, req.tenantId);
   if (!company) return res.status(404).json({ message: 'Company profile not found' });
 
   const updated = await prisma.company.update({
@@ -84,8 +86,11 @@ async function getCompanyProfile(req, res, companyId) {
   });
   if (!company) return res.status(404).json({ message: 'Company not found' });
 
-  if (req.user.role === 'COMPANY' && company.ownerId !== req.user.id) {
-    return res.status(403).json({ message: 'Forbidden' });
+  if (isCompanyRole(req.user.role)) {
+    const userCompanyId = await getCompanyIdForUser(req.user.id, req.tenantId);
+    if (!userCompanyId || userCompanyId !== company.id) {
+      return res.status(403).json({ message: 'Forbidden' });
+    }
   }
 
   const orders = await prisma.order.findMany({
@@ -170,7 +175,7 @@ router.get('/:id/profile', requirePermission('companies', 'read'), asyncHandler(
 }));
 
 router.get('/me/profile', requirePermission('companies', 'read'), asyncHandler(async (req, res) => {
-  const company = await prisma.company.findFirst({ where: scopeTenant(req, { ownerId: req.user.id, owner: { deletedAt: null } }) });
+  const company = await getCompanyForUser(req.user.id, req.tenantId);
   if (!company) return res.status(404).json({ message: 'Company profile not found' });
   return getCompanyProfile(req, res, company.id);
 }));

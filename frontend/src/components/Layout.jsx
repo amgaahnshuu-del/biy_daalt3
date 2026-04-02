@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { getRoleLabel } from '../utils/roles';
 
 const navByRole = {
   USER: [
@@ -10,12 +11,12 @@ const navByRole = {
     { to: '/activities', labelKey: 'navActivities' },
     { to: '/reminders', labelKey: 'navReminders' },
     { to: '/market', labelKey: 'navMarketplace' },
+    { to: '/applications', labelKey: 'navApplications' },
     { to: '/orders', labelKey: 'navOrders' },
     { to: '/complaints', labelKey: 'navComplaints' },
-    { to: '/profile', labelKey: 'navProfile' },
     { to: '/notifications', labelKey: 'navNotifications' },
   ],
-  COMPANY: [
+  COMPANY_ADMIN: [
     { to: '/dashboard', labelKey: 'navDashboard' },
     { to: '/contacts', labelKey: 'navContacts' },
     { to: '/deals', labelKey: 'navDeals' },
@@ -24,19 +25,23 @@ const navByRole = {
     { to: '/products', labelKey: 'navProducts' },
     { to: '/orders', labelKey: 'navSales' },
     { to: '/complaints', labelKey: 'navComplaints' },
-    { to: '/profile', labelKey: 'navProfile' },
+    { to: '/applications', labelKey: 'navApplications' },
+    { to: '/staff', labelKey: 'navStaff' },
     { to: '/notifications', labelKey: 'navNotifications' },
   ],
-  AGENT: [
+  COMPANY_AGENT: [
     { to: '/dashboard', labelKey: 'navDashboard' },
-    { to: '/contacts', labelKey: 'navContacts' },
-    { to: '/deals', labelKey: 'navDeals' },
-    { to: '/activities', labelKey: 'navActivities' },
-    { to: '/reminders', labelKey: 'navReminders' },
-    { to: '/directory', labelKey: 'navDirectory' },
+    { to: '/products', labelKey: 'navProducts' },
+    { to: '/orders', labelKey: 'navSales' },
     { to: '/complaints', labelKey: 'navComplaints' },
-    { to: '/activity', labelKey: 'navActivity' },
+    { to: '/applications', labelKey: 'navApplications' },
+    { to: '/staff', labelKey: 'navStaff' },
     { to: '/notifications', labelKey: 'navNotifications' },
+  ],
+  COMPANY_EMPLOYEE: [
+    { to: '/dashboard', labelKey: 'navDashboard' },
+    { to: '/products', labelKey: 'navProducts' },
+    { to: '/orders', labelKey: 'navSales' },
   ],
   ADMIN: [
     { to: '/dashboard', labelKey: 'navDashboard' },
@@ -47,6 +52,7 @@ const navByRole = {
     { to: '/directory', labelKey: 'navDirectory' },
     { to: '/orders', labelKey: 'navAllOrders' },
     { to: '/complaints', labelKey: 'navComplaints' },
+    { to: '/applications', labelKey: 'navApplications' },
     { to: '/activity', labelKey: 'navActivity' },
     { to: '/notifications', labelKey: 'navNotifications' },
   ],
@@ -78,7 +84,7 @@ export default function Layout() {
               <p className="user-name">{user?.name}</p>
               <p className="user-meta">{user?.email}</p>
             </div>
-            <span className="role-badge">{user?.role}</span>
+            <span className="role-badge">{getRoleLabel(user?.role, t)}</span>
           </div>
           <button className="btn-primary" onClick={logout}>{t('logout')}</button>
         </div>

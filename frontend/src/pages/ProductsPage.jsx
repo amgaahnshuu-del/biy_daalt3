@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { isCompanyRole } from '../utils/roles';
 
 export default function ProductsPage() {
   const { user } = useAuth();
@@ -29,7 +30,7 @@ export default function ProductsPage() {
   };
 
   useEffect(() => {
-    if (user?.role === 'COMPANY') load();
+    if (isCompanyRole(user?.role)) load();
   }, [user?.role]);
 
   const createProduct = async (e) => {
@@ -79,7 +80,7 @@ export default function ProductsPage() {
     }
   };
 
-  if (user?.role !== 'COMPANY') {
+  if (!isCompanyRole(user?.role)) {
     return (
       <div className="page">
         <div className="card">{t('productManagementOnly')}</div>

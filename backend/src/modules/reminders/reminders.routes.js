@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../config/db.js';
 import { asyncHandler, dataWithTenant, parsePagination, parseSort, scopeTenant } from '../../utils.js';
 import { requirePermission } from '../../middlewares/auth.middleware.js';
+import { isStaffRole } from '../../config/roles.js';
 import { reminderQueue } from '../../jobs/reminder.queue.js';
 
 const router = Router();
@@ -19,7 +20,7 @@ const schema = z.object({
 router.get('/', requirePermission('reminders', 'read'), asyncHandler(async (req, res) => {
   const { skip, limit } = parsePagination(req.query);
   const orderBy = parseSort(req.query, ['remindAt', 'createdAt'], { remindAt: 'asc' });
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
   const items = await prisma.reminder.findMany({
     where: scopeTenant(req, isStaff ? {} : { createdBy: req.user.id }),
     include: { contact: true, deal: true },

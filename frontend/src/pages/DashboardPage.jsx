@@ -3,6 +3,18 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
+const companyStats = [
+  { key: 'products', labelKey: 'products' },
+  { key: 'activeProducts', labelKey: 'activeProducts' },
+  { key: 'orders', labelKey: 'orders' },
+  { key: 'revenue', labelKey: 'revenue', type: 'currency' },
+  { key: 'complaints', labelKey: 'complaints' },
+  { key: 'avgOrderValue', labelKey: 'avgOrderValue', type: 'currency' },
+  { key: 'wonDealValue', labelKey: 'wonDealValue', type: 'currency' },
+  { key: 'pipelineConversionRate', labelKey: 'pipelineConversionRate', type: 'percent' },
+  { key: 'upcomingDeadlines', labelKey: 'upcomingDeadlines', type: 'number' },
+];
+
 const statConfig = {
   ADMIN: [
     { key: 'users', labelKey: 'users' },
@@ -19,24 +31,9 @@ const statConfig = {
     { key: 'upcomingDeadlines', labelKey: 'upcomingDeadlines', type: 'number' },
     { key: 'avgResolutionTimeHours', labelKey: 'avgResolutionTime', type: 'number' },
   ],
-  AGENT: [
-    { key: 'users', labelKey: 'users' },
-    { key: 'companies', labelKey: 'companies' },
-    { key: 'complaintsOpen', labelKey: 'openComplaints' },
-    { key: 'complaintsTotal', labelKey: 'allComplaints' },
-    { key: 'avgResolutionTimeHours', labelKey: 'avgResolutionTime', type: 'number' },
-  ],
-  COMPANY: [
-    { key: 'products', labelKey: 'products' },
-    { key: 'activeProducts', labelKey: 'activeProducts' },
-    { key: 'orders', labelKey: 'orders' },
-    { key: 'revenue', labelKey: 'revenue', type: 'currency' },
-    { key: 'complaints', labelKey: 'complaints' },
-    { key: 'avgOrderValue', labelKey: 'avgOrderValue', type: 'currency' },
-    { key: 'wonDealValue', labelKey: 'wonDealValue', type: 'currency' },
-    { key: 'pipelineConversionRate', labelKey: 'pipelineConversionRate', type: 'percent' },
-    { key: 'upcomingDeadlines', labelKey: 'upcomingDeadlines', type: 'number' },
-  ],
+  COMPANY_ADMIN: companyStats,
+  COMPANY_AGENT: companyStats,
+  COMPANY_EMPLOYEE: companyStats,
   USER: [
     { key: 'orders', labelKey: 'orders' },
     { key: 'spent', labelKey: 'totalSpent', type: 'currency' },

@@ -2,8 +2,9 @@ import { Router } from 'express';
 import { prisma } from '../../config/db.js';
 import { redis } from '../../config/redis.js';
 import { env } from '../../config/env.js';
-import { asyncHandler, scopeTenant } from '../../utils.js';
+import { asyncHandler, getCompanyForUser, scopeTenant } from '../../utils.js';
 import { requirePermission } from '../../middlewares/auth.middleware.js';
+import { ROLE, isCompanyRole } from '../../config/roles.js';
 
 const router = Router();
 
@@ -34,7 +35,7 @@ router.get('/summary', requirePermission('dashboard', 'read'), asyncHandler(asyn
     return res.json(payload);
   };
 
-  if (role === 'ADMIN') {
+  if (role === ROLE.ADMIN) {
     const upcomingDate = new Date();
     upcomingDate.setDate(upcomingDate.getDate() + 7);
 
@@ -53,7 +54,7 @@ router.get('/summary', requirePermission('dashboard', 'read'), asyncHandler(asyn
       upcomingDeals,
     ] = await Promise.all([
       prisma.user.count({ where: scopeTenant(req, { role: 'USER', deletedAt: null }) }),
-      prisma.user.count({ where: scopeTenant(req, { role: 'AGENT', deletedAt: null }) }),
+      prisma.user.count({ where: scopeTenant(req, { role: ROLE.COMPANY_AGENT, deletedAt: null }) }),
       prisma.company.count({ where: scopeTenant(req) }),
       prisma.product.count({ where: scopeTenant(req) }),
       prisma.order.count({ where: scopeTenant(req) }),
@@ -122,50 +123,8 @@ router.get('/summary', requirePermission('dashboard', 'read'), asyncHandler(asyn
     return send(payload);
   }
 
-  if (role === 'AGENT') {
-    const [users, companies, complaintsOpen, complaintsTotal] = await Promise.all([
-      prisma.user.count({ where: scopeTenant(req, { role: 'USER', deletedAt: null }) }),
-      prisma.company.count({ where: scopeTenant(req) }),
-      prisma.complaint.count({ where: scopeTenant(req, { status: 'OPEN' }) }),
-      prisma.complaint.count({ where: scopeTenant(req) }),
-    ]);
-
-    const resolvedComplaints = await prisma.complaint.findMany({
-      where: scopeTenant(req, { resolvedAt: { not: null } }),
-      select: { createdAt: true, resolvedAt: true },
-      take: 200,
-    });
-    const resolutionAvg = resolvedComplaints.length
-      ? resolvedComplaints.reduce((sum, item) => sum + (item.resolvedAt - item.createdAt), 0) / resolvedComplaints.length
-      : 0;
-
-    const recentComplaints = await prisma.complaint.findMany({
-      take: 6,
-      orderBy: { createdAt: 'desc' },
-      where: scopeTenant(req),
-      include: {
-        createdBy: { select: { id: true, name: true, email: true, role: true } },
-        company: { select: { id: true, name: true } },
-      },
-    });
-
-    const payload = {
-      role,
-      stats: {
-        users,
-        companies,
-        complaintsOpen,
-        complaintsTotal,
-        avgResolutionTimeHours: Number((resolutionAvg / (1000 * 60 * 60)).toFixed(2)),
-      },
-      recentComplaints,
-    };
-
-    return send(payload);
-  }
-
-  if (role === 'COMPANY') {
-    const company = await prisma.company.findFirst({ where: scopeTenant(req, { ownerId: req.user.id }) });
+  if (isCompanyRole(role)) {
+    const company = await getCompanyForUser(req.user.id, req.tenantId);
     if (!company) return res.status(404).json({ message: 'Company profile not found' });
 
     const upcomingDate = new Date();

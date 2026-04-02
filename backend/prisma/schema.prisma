@@ -9,9 +9,10 @@ datasource db {
 
 enum Role {
   ADMIN
-  AGENT
   USER
-  COMPANY
+  COMPANY_ADMIN
+  COMPANY_AGENT
+  COMPANY_EMPLOYEE
 }
 
 enum OrderStatus {
@@ -68,6 +69,12 @@ enum ReminderStatus {
   FAILED
 }
 
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model Tenant {
   id        String   @id @default(cuid())
   name      String
@@ -82,7 +89,11 @@ model User {
   email        String     @unique
   passwordHash String
   role         Role       @default(USER)
+  companyId    String?
   company      Company?   @relation("CompanyOwner")
+  companyMember Company?  @relation("CompanyMembers", fields: [companyId], references: [id])
+  jobApplications JobApplication[] @relation("JobApplicant")
+  decidedApplications JobApplication[] @relation("JobApplicationDecider")
   orders       Order[]
   complaints   Complaint[] @relation("ComplaintAuthor")
   assignedComplaints Complaint[] @relation("ComplaintAgent")
@@ -97,6 +108,7 @@ model User {
   deletedAt    DateTime?
 
   @@index([role])
+  @@index([companyId])
   @@index([tenantId])
   @@index([tenantId, role])
 }
@@ -110,6 +122,8 @@ model Company {
   description String?
   phone       String?
   address     String?
+  members     User[]   @relation("CompanyMembers")
+  applications JobApplication[]
   products    Product[]
   complaints  Complaint[]
   createdAt   DateTime @default(now())
@@ -119,6 +133,33 @@ model Company {
   @@index([name])
   @@index([tenantId, ownerId])
   @@index([tenantId, createdAt])
+}
+
+model JobApplication {
+  id          String            @id @default(cuid())
+  tenantId    String            @default("default")
+  companyId   String
+  company     Company           @relation(fields: [companyId], references: [id])
+  userId      String
+  user        User              @relation("JobApplicant", fields: [userId], references: [id])
+  status      ApplicationStatus @default(PENDING)
+  fullName    String
+  phone       String
+  previousJob String
+  experience  String
+  message     String?
+  decidedById String?
+  decidedBy   User?             @relation("JobApplicationDecider", fields: [decidedById], references: [id])
+  decidedAt   DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([companyId, userId])
+  @@index([tenantId])
+  @@index([companyId])
+  @@index([userId])
+  @@index([status])
+  @@index([tenantId, companyId])
 }
 
 model Product {

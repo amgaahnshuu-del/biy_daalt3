@@ -5,19 +5,30 @@ const passwordPlain = 'Demo1234';
 
 const demoUsers = [
   { role: 'ADMIN', name: 'Demo Admin', email: 'admin@demo.com' },
-  { role: 'AGENT', name: 'Demo Agent', email: 'agent@demo.com' },
   { role: 'USER', name: 'Demo User', email: 'user@demo.com' },
   {
-    role: 'COMPANY',
-    name: 'Blue Peak Trading',
+    role: 'COMPANY_ADMIN',
+    name: 'Blue Peak Admin',
     email: 'company@demo.com',
     company: { name: 'Blue Peak Trading', description: 'Outdoor gear and travel essentials.' },
   },
   {
-    role: 'COMPANY',
-    name: 'Steppe Harvest',
+    role: 'COMPANY_ADMIN',
+    name: 'Steppe Harvest Admin',
     email: 'company2@demo.com',
     company: { name: 'Steppe Harvest', description: 'Organic pantry items from local farmers.' },
+  },
+  {
+    role: 'COMPANY_AGENT',
+    name: 'Blue Peak Agent',
+    email: 'agent@demo.com',
+    companyEmail: 'company@demo.com',
+  },
+  {
+    role: 'COMPANY_EMPLOYEE',
+    name: 'Blue Peak Employee',
+    email: 'employee@demo.com',
+    companyEmail: 'company@demo.com',
   },
 ];
 
@@ -61,8 +72,8 @@ async function main() {
 
     usersByEmail.set(user.email, created);
 
-    if (user.role === 'COMPANY' && user.company) {
-      await prisma.company.upsert({
+    if (user.role === 'COMPANY_ADMIN' && user.company) {
+      const company = await prisma.company.upsert({
         where: { ownerId: created.id },
         update: {
           name: user.company.name,
@@ -74,7 +85,25 @@ async function main() {
           description: user.company.description,
         },
       });
+      await prisma.user.update({
+        where: { id: created.id },
+        data: { companyId: company.id },
+      });
     }
+  }
+
+  for (const user of demoUsers) {
+    if (!user.companyEmail) continue;
+    const owner = usersByEmail.get(user.companyEmail);
+    if (!owner) continue;
+    const company = await prisma.company.findUnique({ where: { ownerId: owner.id } });
+    if (!company) continue;
+    const staff = usersByEmail.get(user.email);
+    if (!staff) continue;
+    await prisma.user.update({
+      where: { id: staff.id },
+      data: { companyId: company.id },
+    });
   }
 
   for (const entry of productSeeds) {

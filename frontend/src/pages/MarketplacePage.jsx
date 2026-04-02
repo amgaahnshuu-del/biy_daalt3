@@ -21,7 +21,7 @@ export default function MarketplacePage() {
     api.get('/products', { params }).then((res) => {
       setProducts(res.data);
       const initial = {};
-      res.data.forEach((item) => { initial[item.id] = 1; });
+      res.data.forEach((item) => { initial[item.id] = item.stock > 0 ? 1 : 0; });
       setQuantities(initial);
     });
   }, [selectedCompany]);
@@ -29,7 +29,13 @@ export default function MarketplacePage() {
   const buy = async (productId) => {
     setMessage('');
     try {
-      const quantity = Number(quantities[productId] || 1);
+      const product = products.find((item) => item.id === productId);
+      const stock = product?.stock ?? 0;
+      const quantity = Number(quantities[productId] || 0);
+      if (!product || stock <= 0 || quantity < 1 || quantity > stock) {
+        setMessage(t('outOfStock'));
+        return;
+      }
       await api.post('/orders', { items: [{ productId, quantity }] });
       setMessage(t('orderPlaced'));
     } catch (err) {
@@ -74,16 +80,32 @@ export default function MarketplacePage() {
             <div className="product-footer">
               <div>
                 <p className="price">${product.price}</p>
-                <p className="muted">{t('stock')}: {product.stock}</p>
+                <p className="muted">
+                  {t('stock')}: {product.stock} {product.stock <= 0 ? `· ${t('outOfStock')}` : ''}
+                </p>
               </div>
               <div className="buy-row">
                 <input
                   type="number"
-                  min="1"
-                  value={quantities[product.id] || 1}
-                  onChange={(e) => setQuantities({ ...quantities, [product.id]: e.target.value })}
+                  min={product.stock > 0 ? '1' : '0'}
+                  max={product.stock}
+                  disabled={product.stock <= 0}
+                  value={quantities[product.id] ?? 0}
+                  onChange={(e) => {
+                    const raw = Number(e.target.value || 0);
+                    const next = product.stock > 0
+                      ? Math.max(1, Math.min(raw, product.stock))
+                      : 0;
+                    setQuantities({ ...quantities, [product.id]: next });
+                  }}
                 />
-                <button className="btn-primary" onClick={() => buy(product.id)}>{t('buy')}</button>
+                <button
+                  className="btn-primary"
+                  onClick={() => buy(product.id)}
+                  disabled={product.stock <= 0 || (quantities[product.id] || 0) > product.stock}
+                >
+                  {t('buy')}
+                </button>
               </div>
             </div>
           </div>

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../config/db.js';
 import { asyncHandler, dataWithTenant, parsePagination, parseSort, scopeTenant } from '../../utils.js';
 import { requirePermission } from '../../middlewares/auth.middleware.js';
+import { isStaffRole } from '../../config/roles.js';
 
 const router = Router();
 
@@ -20,7 +21,7 @@ router.get('/', requirePermission('contacts', 'read'), asyncHandler(async (req, 
   const status = req.query.status?.toString() || '';
   const ownerIdParam = req.query.ownerId?.toString() || '';
   const orderBy = parseSort(req.query, ['createdAt', 'name'], { createdAt: 'desc' });
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
 
   const where = scopeTenant(req, {
     deletedAt: null,
@@ -49,7 +50,7 @@ router.post('/', requirePermission('contacts', 'create'), asyncHandler(async (re
 }));
 
 router.get('/:id', requirePermission('contacts', 'read'), asyncHandler(async (req, res) => {
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
   const item = await prisma.contact.findFirst({
     where: {
       id: req.params.id,
@@ -64,7 +65,7 @@ router.get('/:id', requirePermission('contacts', 'read'), asyncHandler(async (re
 }));
 
 router.patch('/:id', requirePermission('contacts', 'update'), asyncHandler(async (req, res) => {
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
   const exists = await prisma.contact.findFirst({
     where: scopeTenant(req, {
       id: req.params.id,
@@ -83,7 +84,7 @@ router.patch('/:id', requirePermission('contacts', 'update'), asyncHandler(async
 }));
 
 router.delete('/:id', requirePermission('contacts', 'delete'), asyncHandler(async (req, res) => {
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
   const exists = await prisma.contact.findFirst({
     where: scopeTenant(req, {
       id: req.params.id,

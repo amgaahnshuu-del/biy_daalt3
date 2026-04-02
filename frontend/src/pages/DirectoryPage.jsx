@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { ROLE, getRoleLabel } from '../utils/roles';
 
 export default function DirectoryPage() {
   const { user } = useAuth();
@@ -24,7 +25,7 @@ export default function DirectoryPage() {
   };
 
   useEffect(() => {
-    if (['ADMIN', 'AGENT'].includes(user?.role)) {
+    if (user?.role === ROLE.ADMIN) {
       load();
     }
   }, [user?.role]);
@@ -70,7 +71,7 @@ export default function DirectoryPage() {
     }
   };
 
-  if (!['ADMIN', 'AGENT'].includes(user?.role)) {
+  if (user?.role !== ROLE.ADMIN) {
     return (
       <div className="page">
         <div className="card">{t('staffOnly')}</div>
@@ -90,7 +91,7 @@ export default function DirectoryPage() {
 
       {message && <div className="notice">{message}</div>}
 
-      {user?.role === 'ADMIN' && (
+      {user?.role === ROLE.ADMIN && (
         <div className="card section">
           <h3>{t('createAccount')}</h3>
           <form className="grid form-grid" onSubmit={createUser}>
@@ -114,9 +115,9 @@ export default function DirectoryPage() {
               required
             />
             <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-              <option value="USER">{t('user')}</option>
-              <option value="AGENT">{t('agent')}</option>
-              <option value="COMPANY">{t('company')}</option>
+              <option value={ROLE.USER}>{t('user')}</option>
+              <option value={ROLE.COMPANY_ADMIN}>{t('companyAdmin')}</option>
+              <option value={ROLE.ADMIN}>{t('admin')}</option>
             </select>
             <button className="btn-primary" type="submit">{t('createAccount')}</button>
           </form>
@@ -146,9 +147,9 @@ export default function DirectoryPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <button className="btn-secondary" type="button" onClick={() => setSelectedUserId(item.id)}>
-                    {t(item.role.toLowerCase())}
+                    {getRoleLabel(item.role, t)}
                   </button>
-                  {user?.role === 'ADMIN' && (
+                  {user?.role === ROLE.ADMIN && (
                     <button
                       className="btn-secondary"
                       type="button"

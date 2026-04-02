@@ -94,7 +94,7 @@ export async function logActivity({
   });
 }
 
-export async function createNotification({ userId, tenantId, title, message, data }) {
+export function createNotification({ userId, tenantId, title, message, data }) {
   if (!userId) return null;
   const resolvedTenantId = normalizeTenantId(tenantId);
   return prisma.notification.create({
@@ -136,6 +136,51 @@ export async function notifyUsers(userIds, payload) {
   }
 
   return users;
+}
+
+export async function getCompanyIdForUser(userId, tenantId) {
+  if (!userId) return null;
+  const resolvedTenantId = normalizeTenantId(tenantId);
+  const member = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { companyId: true, role: true },
+  });
+  if (member?.companyId) return member.companyId;
+
+  const approvedApplication = await prisma.jobApplication.findFirst({
+    where: { userId, tenantId: resolvedTenantId, status: 'APPROVED' },
+    orderBy: [{ decidedAt: 'desc' }, { createdAt: 'desc' }],
+    select: { companyId: true },
+  });
+  if (approvedApplication?.companyId) {
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        companyId: approvedApplication.companyId,
+        ...(member?.role === 'USER' ? { role: 'COMPANY_EMPLOYEE' } : {}),
+      },
+    });
+    return approvedApplication.companyId;
+  }
+
+  const owned = await prisma.company.findFirst({
+    where: { ownerId: userId, tenantId: resolvedTenantId },
+    select: { id: true },
+  });
+  if (owned?.id) {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { companyId: owned.id },
+    });
+  }
+  return owned?.id || null;
+}
+
+export async function getCompanyForUser(userId, tenantId) {
+  const resolvedTenantId = normalizeTenantId(tenantId);
+  const companyId = await getCompanyIdForUser(userId, resolvedTenantId);
+  if (!companyId) return null;
+  return prisma.company.findFirst({ where: { id: companyId, tenantId: resolvedTenantId } });
 }
 
 export function parseSort(query, allowedFields, fallback) {

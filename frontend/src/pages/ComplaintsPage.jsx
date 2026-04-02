@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { ROLE, getRoleLabel, isCompanyManager, isCompanyRole } from '../utils/roles';
 
 const statusOptions = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
 const priorityOptions = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
@@ -28,11 +29,11 @@ export default function ComplaintsPage() {
 
   useEffect(() => {
     load();
-    if (['USER', 'COMPANY'].includes(user?.role)) {
+    if (user?.role === ROLE.USER || isCompanyRole(user?.role)) {
       api.get('/companies').then((res) => setCompanies(res.data));
     }
-    if (user?.role === 'ADMIN') {
-      api.get('/users', { params: { role: 'AGENT' } }).then((res) => setAgents(res.data));
+    if (user?.role === ROLE.ADMIN) {
+      api.get('/users', { params: { role: ROLE.COMPANY_AGENT } }).then((res) => setAgents(res.data));
     }
   }, [user?.role]);
 
@@ -65,8 +66,8 @@ export default function ComplaintsPage() {
     }
   };
 
-  const isStaff = ['ADMIN', 'AGENT'].includes(user?.role);
-  const canManage = ['ADMIN', 'AGENT'].includes(user?.role);
+  const isStaff = user?.role === ROLE.ADMIN || isCompanyManager(user?.role);
+  const canManage = user?.role === ROLE.ADMIN || isCompanyManager(user?.role);
 
   const sendReply = async (complaintId) => {
     const text = replyDrafts[complaintId];
@@ -176,7 +177,7 @@ export default function ComplaintsPage() {
                     {complaint.replies.map((reply) => (
                       <div key={reply.id} className="reply-item">
                         <div>
-                          <p className="row-title">{reply.author?.name} · {reply.author?.role}</p>
+                          <p className="row-title">{reply.author?.name} · {getRoleLabel(reply.author?.role, t)}</p>
                           <p className="muted">{reply.message}</p>
                         </div>
                         <span className="reply-time">
@@ -188,10 +189,10 @@ export default function ComplaintsPage() {
                 )}
 
                 {(() => {
-                  const canReply = user?.role === 'AGENT'
-                    || (user?.role === 'COMPANY'
-                      && ((complaint.company?.id && complaint.company.id === user?.company?.id)
-                        || complaint.createdBy?.id === user?.id));
+                  const canReply = user?.role === ROLE.ADMIN
+                    || (isCompanyManager(user?.role)
+                      && complaint.company?.id
+                      && complaint.company.id === user?.company?.id);
                   if (!canReply) return null;
                   return (
                     <div className="reply-form">
@@ -244,7 +245,7 @@ export default function ComplaintsPage() {
                           onChange={(e) => api.patch(`/complaints/${complaint.id}`, { slaDueAt: e.target.value }).then(load)}
                         />
                       </label>
-                      {user?.role === 'ADMIN' && (
+                      {user?.role === ROLE.ADMIN && (
                         <label>
                           {t('agents')}
                           <select
@@ -258,7 +259,7 @@ export default function ComplaintsPage() {
                           </select>
                         </label>
                       )}
-                      {user?.role === 'AGENT' && !complaint.assignedAgentId && (
+                      {user?.role === ROLE.COMPANY_AGENT && !complaint.assignedAgentId && (
                         <button
                           className="btn-secondary"
                           type="button"

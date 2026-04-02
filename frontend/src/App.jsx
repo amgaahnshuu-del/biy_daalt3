@@ -15,6 +15,8 @@ import NotificationsPage from './pages/NotificationsPage';
 import ProfilePage from './pages/ProfilePage';
 import ActivityPage from './pages/ActivityPage';
 import RemindersPage from './pages/RemindersPage';
+import ApplicationsPage from './pages/ApplicationsPage';
+import StaffPage from './pages/StaffPage';
 
 function Private({ children }) {
   const { isAuthenticated } = useAuth();
@@ -38,6 +40,8 @@ export default function App() {
           <Route path="activities" element={<ActivitiesPage />} />
           <Route path="reminders" element={<RemindersPage />} />
           <Route path="directory" element={<DirectoryPage />} />
+          <Route path="applications" element={<ApplicationsPage />} />
+          <Route path="staff" element={<StaffPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="activity" element={<ActivityPage />} />

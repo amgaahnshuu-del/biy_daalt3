@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../config/db.js';
 import { asyncHandler, dataWithTenant, parsePagination, parseSort, scopeTenant } from '../../utils.js';
 import { requirePermission } from '../../middlewares/auth.middleware.js';
+import { isStaffRole } from '../../config/roles.js';
 
 const router = Router();
 
@@ -16,7 +17,7 @@ const schema = z.object({
 
 router.get('/', requirePermission('deals', 'read'), asyncHandler(async (req, res) => {
   const { skip, limit, page } = parsePagination(req.query);
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
   const stage = req.query.stage?.toString() || '';
   const orderBy = parseSort(req.query, ['createdAt', 'value', 'expectedCloseDate'], { createdAt: 'desc' });
   const where = scopeTenant(req, {
@@ -48,7 +49,7 @@ router.post('/', requirePermission('deals', 'create'), asyncHandler(async (req, 
 }));
 
 router.patch('/:id', requirePermission('deals', 'update'), asyncHandler(async (req, res) => {
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
   const exists = await prisma.deal.findFirst({
     where: scopeTenant(req, {
       id: req.params.id,
@@ -74,7 +75,7 @@ router.patch('/:id', requirePermission('deals', 'update'), asyncHandler(async (r
 }));
 
 router.patch('/:id/stage', requirePermission('deals', 'update'), asyncHandler(async (req, res) => {
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
   const exists = await prisma.deal.findFirst({
     where: scopeTenant(req, {
       id: req.params.id,
@@ -90,7 +91,7 @@ router.patch('/:id/stage', requirePermission('deals', 'update'), asyncHandler(as
 }));
 
 router.delete('/:id', requirePermission('deals', 'delete'), asyncHandler(async (req, res) => {
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
   const exists = await prisma.deal.findFirst({
     where: scopeTenant(req, {
       id: req.params.id,

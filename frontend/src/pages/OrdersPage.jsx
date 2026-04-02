@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { COMPANY_MANAGER_ROLES, ROLE } from '../utils/roles';
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const statusOptions = [
@@ -38,7 +39,7 @@ export default function OrdersPage() {
     load();
   }, []);
 
-  const canUpdate = ['COMPANY', 'ADMIN', 'AGENT'].includes(user?.role);
+  const canUpdate = user?.role === ROLE.ADMIN || COMPANY_MANAGER_ROLES.includes(user?.role);
 
   const updateStatus = async (id, status, statusNote) => {
     setMessage('');

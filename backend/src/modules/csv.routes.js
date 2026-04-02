@@ -6,6 +6,7 @@ import { stringify } from 'csv-stringify/sync';
 import { prisma } from '../config/db.js';
 import { asyncHandler, dataWithTenant, scopeTenant } from '../utils.js';
 import { requirePermission } from '../middlewares/auth.middleware.js';
+import { isStaffRole } from '../config/roles.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -13,7 +14,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 router.post('/import/contacts', requirePermission('csv', 'import'), upload.single('file'), asyncHandler(async (req, res) => {
   if (!req.file) return res.status(400).json({ message: 'CSV file is required' });
 
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
   const parser = parse({
     columns: true,
     skip_empty_lines: true,
@@ -57,7 +58,7 @@ router.post('/import/contacts', requirePermission('csv', 'import'), upload.singl
 }));
 
 router.get('/export/contacts', requirePermission('csv', 'export'), asyncHandler(async (req, res) => {
-  const isStaff = ['ADMIN', 'AGENT'].includes(req.user.role);
+  const isStaff = isStaffRole(req.user.role);
   const items = await prisma.contact.findMany({
     where: scopeTenant(req, {
       deletedAt: null,

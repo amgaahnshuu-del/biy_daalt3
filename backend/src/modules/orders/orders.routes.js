@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../config/db.js';
-import { asyncHandler, dataWithTenant, logActivity, notifyUsers, notifyAdmin, parsePagination, parseSort, scopeTenant } from '../../utils.js';
+import { asyncHandler, dataWithTenant, getCompanyIdForUser, logActivity, notifyUsers, notifyAdmin, parsePagination, parseSort, scopeTenant } from '../../utils.js';
 import { requirePermission } from '../../middlewares/auth.middleware.js';
+import { isCompanyRole } from '../../config/roles.js';
 
 const router = Router();
 
@@ -28,11 +29,6 @@ const statusSchema = z.object({
   ]),
   statusNote: z.string().max(500).optional(),
 });
-
-async function getCompanyIdForUser(userId, tenantId) {
-  const company = await prisma.company.findFirst({ where: { ownerId: userId, tenantId }, select: { id: true } });
-  return company?.id || null;
-}
 
 async function checkLowStockForProducts(productIds, tenantId) {
   if (!productIds.length) return;
@@ -174,7 +170,7 @@ router.get('/', requirePermission('orders', 'read'), asyncHandler(async (req, re
     where = { userId: req.user.id };
   }
 
-  if (req.user.role === 'COMPANY') {
+  if (isCompanyRole(req.user.role)) {
     companyId = await getCompanyIdForUser(req.user.id, req.tenantId);
     if (!companyId) return res.status(404).json({ message: 'Company profile not found' });
     where = { items: { some: { product: { companyId } } } };
@@ -245,7 +241,7 @@ router.patch('/:id/status', requirePermission('orders', 'update'), asyncHandler(
 
   if (!order) return res.status(404).json({ message: 'Order not found' });
 
-  if (req.user.role === 'COMPANY') {
+  if (isCompanyRole(req.user.role)) {
     const companyId = await getCompanyIdForUser(req.user.id, req.tenantId);
     const ownsOrder = companyId && order.items.every((item) => item.product.companyId === companyId);
     if (!ownsOrder) return res.status(403).json({ message: 'Forbidden' });

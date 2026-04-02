@@ -2,18 +2,20 @@ import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { prisma } from '../../config/db.js';
-import { asyncHandler, notifyAdmin, scopeTenant } from '../../utils.js';
+import { asyncHandler, getCompanyIdForUser, notifyAdmin, scopeTenant } from '../../utils.js';
 import { requirePermission } from '../../middlewares/auth.middleware.js';
+import { COMPANY_STAFF_ROLES, ROLE, isCompanyManager } from '../../config/roles.js';
 
 const router = Router();
 
-const roleEnum = z.enum(['ADMIN', 'AGENT', 'USER', 'COMPANY']);
-const staffRoleEnum = z.enum(['ADMIN', 'AGENT']);
+const roleEnum = z.enum(['ADMIN', 'USER', 'COMPANY_ADMIN', 'COMPANY_AGENT', 'COMPANY_EMPLOYEE']);
+const staffRoleEnum = z.enum(['ADMIN', 'COMPANY_ADMIN', 'COMPANY_AGENT', 'COMPANY_EMPLOYEE']);
 const createUserSchema = z.object({
   name: z.string().min(2),
   email: z.string().email(),
   password: z.string().min(6),
   role: roleEnum,
+  companyId: z.string().optional(),
   companyName: z.string().min(2).optional(),
   companyDescription: z.string().max(400).optional(),
   companyPhone: z.string().max(50).optional(),
@@ -25,8 +27,10 @@ router.get('/', requirePermission('users', 'read'), asyncHandler(async (req, res
   const q = req.query.q ? String(req.query.q) : null;
 
   let roleScope = roleFilter ? [roleFilter] : null;
-  if (req.user.role === 'AGENT') {
-    roleScope = roleScope ? roleScope.filter((role) => ['USER', 'COMPANY'].includes(role)) : ['USER', 'COMPANY'];
+  if (isCompanyManager(req.user.role)) {
+    roleScope = roleScope
+      ? roleScope.filter((role) => COMPANY_STAFF_ROLES.includes(role))
+      : [...COMPANY_STAFF_ROLES];
   }
 
   const search = q
@@ -38,11 +42,16 @@ router.get('/', requirePermission('users', 'read'), asyncHandler(async (req, res
       }
     : {};
 
+  const companyId = isCompanyManager(req.user.role)
+    ? await getCompanyIdForUser(req.user.id, req.tenantId)
+    : null;
+
   const items = await prisma.user.findMany({
     where: {
       deletedAt: null,
       tenantId: req.tenantId,
       ...(roleScope ? { role: { in: roleScope } } : {}),
+      ...(companyId ? { companyId } : {}),
       ...search,
     },
     select: {
@@ -51,6 +60,7 @@ router.get('/', requirePermission('users', 'read'), asyncHandler(async (req, res
       email: true,
       role: true,
       createdAt: true,
+      companyMember: { select: { id: true, name: true } },
       company: { select: { id: true, name: true } },
     },
     orderBy: { createdAt: 'desc' },
@@ -64,6 +74,24 @@ router.post('/', requirePermission('users', 'create'), asyncHandler(async (req, 
   const existing = await prisma.user.findUnique({ where: { email: body.email } });
   if (existing) return res.status(400).json({ message: 'Email already exists' });
 
+  let company = null;
+  let resolvedCompanyId = body.companyId || null;
+
+  if (req.user.role === ROLE.COMPANY_ADMIN) {
+    if (![ROLE.COMPANY_AGENT, ROLE.COMPANY_EMPLOYEE].includes(body.role)) {
+      return res.status(400).json({ message: 'Only agent or employee can be added by company admin' });
+    }
+    resolvedCompanyId = await getCompanyIdForUser(req.user.id, req.tenantId);
+    if (!resolvedCompanyId) return res.status(404).json({ message: 'Company profile not found' });
+  } else if ([ROLE.COMPANY_AGENT, ROLE.COMPANY_EMPLOYEE].includes(body.role) && !resolvedCompanyId) {
+    return res.status(400).json({ message: 'companyId is required for company staff' });
+  }
+
+  if (body.role === ROLE.COMPANY_ADMIN && resolvedCompanyId) {
+    company = await prisma.company.findFirst({ where: scopeTenant(req, { id: resolvedCompanyId }) });
+    if (!company) return res.status(400).json({ message: 'Company not found' });
+  }
+
   const passwordHash = await bcrypt.hash(body.password, 10);
 
   const item = await prisma.user.create({
@@ -73,22 +101,28 @@ router.post('/', requirePermission('users', 'create'), asyncHandler(async (req, 
       email: body.email,
       passwordHash,
       role: body.role,
+      companyId: resolvedCompanyId,
     },
-    select: { id: true, name: true, email: true, role: true },
+    select: { id: true, name: true, email: true, role: true, companyId: true },
   });
 
-  let company = null;
-  if (body.role === 'COMPANY') {
-    company = await prisma.company.create({
-      data: {
-        tenantId: req.tenantId,
-        ownerId: item.id,
-        name: body.companyName || body.name,
-        description: body.companyDescription || null,
-        phone: body.companyPhone || null,
-        address: body.companyAddress || null,
-      },
-    });
+  if (body.role === ROLE.COMPANY_ADMIN) {
+    if (!resolvedCompanyId) {
+      company = await prisma.company.create({
+        data: {
+          tenantId: req.tenantId,
+          ownerId: item.id,
+          name: body.companyName || body.name,
+          description: body.companyDescription || null,
+          phone: body.companyPhone || null,
+          address: body.companyAddress || null,
+        },
+      });
+      await prisma.user.update({
+        where: { id: item.id },
+        data: { companyId: company.id },
+      });
+    }
   }
 
   void notifyAdmin({
@@ -126,12 +160,22 @@ router.patch('/:id/role', requirePermission('users', 'update'), asyncHandler(asy
 router.delete('/:id', requirePermission('users', 'delete'), asyncHandler(async (req, res) => {
   const target = await prisma.user.findFirst({
     where: scopeTenant(req, { id: req.params.id, deletedAt: null }),
-    select: { id: true, role: true },
+    select: { id: true, role: true, companyId: true },
   });
   if (!target) return res.status(404).json({ message: 'User not found' });
 
   if (target.id === req.user.id) {
     return res.status(400).json({ message: 'You cannot delete your own account' });
+  }
+
+  if (req.user.role === ROLE.COMPANY_ADMIN) {
+    const companyId = await getCompanyIdForUser(req.user.id, req.tenantId);
+    if (!companyId || target.companyId !== companyId) {
+      return res.status(403).json({ message: 'Forbidden' });
+    }
+    if (![ROLE.COMPANY_AGENT, ROLE.COMPANY_EMPLOYEE].includes(target.role)) {
+      return res.status(403).json({ message: 'Only agent or employee can be deleted' });
+    }
   }
 
   if (target.role === 'ADMIN') {

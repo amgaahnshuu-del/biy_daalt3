@@ -5,23 +5,23 @@ import { prisma } from '../../config/db.js';
 import { signToken, asyncHandler, notifyAdmin, DEFAULT_TENANT_ID } from '../../utils.js';
 import { PERMISSIONS } from '../../config/permissions.js';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
+import { ROLE } from '../../config/roles.js';
 
 const router = Router();
 
 const registerSchema = z.object({
   name: z.string().min(2),
-  email: z.string().email(),
+  email: z.string().trim().email(),
   password: z.string().min(6),
   role: z.enum(['USER', 'COMPANY']),
   companyName: z.string().min(2).optional(),
   companyDescription: z.string().max(400).optional(),
   companyPhone: z.string().max(50).optional(),
   companyAddress: z.string().max(200).optional(),
-  tenantSlug: z.string().min(2).optional(),
 });
 
 const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email(),
   password: z.string().min(6),
 });
 
@@ -34,32 +34,6 @@ const userSelect = {
   createdAt: true,
 };
 
-function slugify(value) {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .slice(0, 40) || 'tenant';
-}
-
-async function createTenantForCompany(name) {
-  const base = slugify(name);
-  let slug = base;
-  let suffix = 1;
-
-  while (await prisma.tenant.findUnique({ where: { slug } })) {
-    slug = `${base}-${suffix}`;
-    suffix += 1;
-  }
-
-  const tenant = await prisma.tenant.create({
-    data: { name, slug },
-  });
-  return tenant.id;
-}
-
 router.post('/register', asyncHandler(async (req, res) => {
   const data = registerSchema.parse(req.body);
 
@@ -68,14 +42,8 @@ router.post('/register', asyncHandler(async (req, res) => {
 
   const passwordHash = await bcrypt.hash(data.password, 10);
 
-  let tenantId = DEFAULT_TENANT_ID;
-  if (data.role === 'COMPANY') {
-    tenantId = await createTenantForCompany(data.companyName || data.name);
-  } else if (data.tenantSlug) {
-    const tenant = await prisma.tenant.findUnique({ where: { slug: data.tenantSlug } });
-    if (!tenant) return res.status(400).json({ message: 'Tenant not found' });
-    tenantId = tenant.id;
-  }
+  const tenantId = DEFAULT_TENANT_ID;
+  const userRole = data.role === 'COMPANY' ? ROLE.COMPANY_ADMIN : ROLE.USER;
 
   const user = await prisma.user.create({
     data: {
@@ -83,7 +51,7 @@ router.post('/register', asyncHandler(async (req, res) => {
       name: data.name,
       email: data.email,
       passwordHash,
-      role: data.role,
+      role: userRole,
     },
     select: userSelect,
   });
@@ -99,6 +67,10 @@ router.post('/register', asyncHandler(async (req, res) => {
         phone: data.companyPhone || null,
         address: data.companyAddress || null,
       },
+    });
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { companyId: company.id },
     });
   }
 
@@ -124,7 +96,7 @@ router.post('/login', asyncHandler(async (req, res) => {
 
   const user = await prisma.user.findUnique({
     where: { email: body.email },
-    include: { company: true },
+    include: { company: true, companyMember: true },
   });
 
   if (!user || user.deletedAt) return res.status(400).json({ message: 'Invalid credentials' });
@@ -133,17 +105,19 @@ router.post('/login', asyncHandler(async (req, res) => {
   if (!ok) return res.status(400).json({ message: 'Invalid credentials' });
 
   const token = signToken(user);
-  const safeUser = { id: user.id, tenantId: user.tenantId, name: user.name, email: user.email, role: user.role, company: user.company };
+  const company = user.company || user.companyMember || null;
+  const safeUser = { id: user.id, tenantId: user.tenantId, name: user.name, email: user.email, role: user.role, company };
   res.json({ token, user: safeUser });
 }));
 
 router.get('/me', requireAuth, asyncHandler(async (req, res) => {
   const user = await prisma.user.findUnique({
     where: { id: req.user.id },
-    include: { company: true },
+    include: { company: true, companyMember: true },
   });
   if (!user) return res.status(404).json({ message: 'User not found' });
-  const safeUser = { id: user.id, tenantId: user.tenantId, name: user.name, email: user.email, role: user.role, company: user.company };
+  const company = user.company || user.companyMember || null;
+  const safeUser = { id: user.id, tenantId: user.tenantId, name: user.name, email: user.email, role: user.role, company };
   res.json({ user: safeUser });
 }));
 

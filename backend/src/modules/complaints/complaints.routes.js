@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../config/db.js';
-import { asyncHandler, dataWithTenant, logActivity, notifyUsers, notifyAdmin, parsePagination, parseSort, scopeTenant } from '../../utils.js';
+import { asyncHandler, dataWithTenant, getCompanyIdForUser, logActivity, notifyUsers, notifyAdmin, parsePagination, parseSort, scopeTenant } from '../../utils.js';
 import { requirePermission } from '../../middlewares/auth.middleware.js';
+import { COMPANY_MANAGER_ROLES, ROLE, isCompanyManager, isCompanyRole } from '../../config/roles.js';
 
 const router = Router();
 
@@ -24,11 +25,6 @@ const updateSchema = z.object({
 const replySchema = z.object({
   message: z.string().min(2).max(1000),
 });
-
-async function getCompanyIdForUser(userId, tenantId) {
-  const company = await prisma.company.findFirst({ where: { ownerId: userId, tenantId }, select: { id: true } });
-  return company?.id || null;
-}
 
 function getSlaDueAt(priority) {
   const hoursByPriority = {
@@ -76,10 +72,12 @@ router.post('/', requirePermission('complaints', 'create'), asyncHandler(async (
   const companyOwnerId = item.companyId
     ? (await prisma.company.findFirst({ where: { id: item.companyId, tenantId: req.tenantId } }))?.ownerId
     : null;
-  const agents = await prisma.user.findMany({
-    where: scopeTenant(req, { role: 'AGENT', deletedAt: null }),
-    select: { id: true },
-  });
+  const agents = item.companyId
+    ? await prisma.user.findMany({
+        where: scopeTenant(req, { role: { in: COMPANY_MANAGER_ROLES }, companyId: item.companyId, deletedAt: null }),
+        select: { id: true },
+      })
+    : [];
   await notifyUsers(
     [companyOwnerId, ...agents.map((agent) => agent.id)],
     {
@@ -115,11 +113,11 @@ router.get('/', requirePermission('complaints', 'read'), asyncHandler(async (req
   const companyIdParam = req.query.companyId ? String(req.query.companyId) : null;
   const assignedAgentId = req.query.assignedAgentId ? String(req.query.assignedAgentId) : null;
 
-  if (req.user.role === 'USER') {
+  if (req.user.role === ROLE.USER) {
     where = { createdById: req.user.id };
   }
 
-  if (req.user.role === 'COMPANY') {
+  if (isCompanyRole(req.user.role)) {
     const companyId = await getCompanyIdForUser(req.user.id, req.tenantId);
     const or = [{ createdById: req.user.id }];
     if (companyId) or.push({ companyId });
@@ -134,11 +132,11 @@ router.get('/', requirePermission('complaints', 'read'), asyncHandler(async (req
     where = { ...where, priority };
   }
 
-  if (companyIdParam && (req.user.role === 'ADMIN' || req.user.role === 'AGENT')) {
+  if (companyIdParam && req.user.role === ROLE.ADMIN) {
     where = { ...where, companyId: companyIdParam };
   }
 
-  if (assignedAgentId && (req.user.role === 'ADMIN' || req.user.role === 'AGENT')) {
+  if (assignedAgentId && req.user.role === ROLE.ADMIN) {
     where = { ...where, assignedAgentId };
   }
 
@@ -178,7 +176,7 @@ router.get('/', requirePermission('complaints', 'read'), asyncHandler(async (req
     take: limit,
   });
 
-  if (req.user.role === 'ADMIN' || req.user.role === 'AGENT') {
+  if (req.user.role === ROLE.ADMIN || isCompanyManager(req.user.role)) {
     return res.json(items);
   }
 
@@ -192,15 +190,18 @@ router.patch('/:id', requirePermission('complaints', 'update'), asyncHandler(asy
   if (!complaint) return res.status(404).json({ message: 'Complaint not found' });
 
   let assignedAgentId = data.assignedAgentId || null;
-  if (req.user.role === 'AGENT') {
+  if (req.user.role === ROLE.COMPANY_AGENT) {
     assignedAgentId = req.user.id;
   }
-  if (assignedAgentId && req.user.role === 'ADMIN') {
+  if (assignedAgentId) {
     const agent = await prisma.user.findFirst({
-      where: scopeTenant(req, { id: assignedAgentId, role: 'AGENT', deletedAt: null }),
-      select: { id: true },
+      where: scopeTenant(req, { id: assignedAgentId, role: ROLE.COMPANY_AGENT, deletedAt: null }),
+      select: { id: true, companyId: true },
     });
     if (!agent) return res.status(400).json({ message: 'Assigned agent not found' });
+    if (req.user.role !== ROLE.ADMIN && agent.companyId !== complaint.companyId) {
+      return res.status(400).json({ message: 'Assigned agent must belong to the same company' });
+    }
   }
 
   let resolvedAt = complaint.resolvedAt;
@@ -278,7 +279,7 @@ router.post('/:id/replies', requirePermission('complaints', 'reply'), asyncHandl
   const complaint = await prisma.complaint.findFirst({ where: scopeTenant(req, { id: req.params.id }) });
   if (!complaint) return res.status(404).json({ message: 'Complaint not found' });
 
-  if (req.user.role === 'COMPANY') {
+  if (isCompanyRole(req.user.role)) {
     const companyId = await getCompanyIdForUser(req.user.id, req.tenantId);
     const ownsComplaint = companyId && complaint.companyId === companyId;
     const isAuthor = complaint.createdById === req.user.id;

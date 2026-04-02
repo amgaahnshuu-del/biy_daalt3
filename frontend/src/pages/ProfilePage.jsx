@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { isCompanyRole, ROLE } from '../utils/roles';
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
@@ -12,9 +13,9 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!user?.role) return;
-    if (user.role === 'USER') {
+    if (user.role === ROLE.USER) {
       api.get(`/users/${user.id}/profile`).then((res) => setData({ type: 'user', ...res.data }));
-    } else if (user.role === 'COMPANY') {
+    } else if (isCompanyRole(user.role)) {
       api.get('/companies/me/profile').then((res) => setData({ type: 'company', ...res.data }));
     } else {
       setData({ type: 'staff' });
