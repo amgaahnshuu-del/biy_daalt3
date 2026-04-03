@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { prisma } from '../../config/db.js';
-import { signToken, asyncHandler, notifyAdmin, DEFAULT_TENANT_ID } from '../../utils.js';
+import { signToken, asyncHandler, notifyAdminWithCode, DEFAULT_TENANT_ID } from '../../utils.js';
 import { PERMISSIONS } from '../../config/permissions.js';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { ROLE } from '../../config/roles.js';
@@ -74,7 +74,7 @@ router.post('/register', asyncHandler(async (req, res) => {
     });
   }
 
-  void notifyAdmin({
+  void notifyAdminWithCode({
     subject: data.role === 'COMPANY'
       ? `New user registered (Company): ${user.name}`
       : `New user registered: ${user.name}`,

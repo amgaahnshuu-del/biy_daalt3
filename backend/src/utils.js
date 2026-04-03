@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import { env } from './config/env.js';
 import { prisma } from './config/db.js';
 import { Resend } from 'resend';
@@ -47,6 +48,18 @@ export async function notifyAdmin({ subject, message, html }) {
     console.log('Admin notify email failed:', err?.message || err);
     return false;
   }
+}
+
+export function generateAdminCode() {
+  return String(crypto.randomInt(100000, 999999));
+}
+
+export async function notifyAdminWithCode({ subject, message, html }) {
+  const code = generateAdminCode();
+  const content = html || `<p>${message || ''}</p>`;
+  const payload = `${content}<p><strong>Code:</strong> ${code}</p>`;
+  await notifyAdmin({ subject, html: payload });
+  return code;
 }
 
 export function signToken(user) {

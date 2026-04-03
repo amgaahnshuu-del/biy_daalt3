@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { prisma } from '../../config/db.js';
-import { asyncHandler, getCompanyIdForUser, notifyAdmin, scopeTenant } from '../../utils.js';
+import { asyncHandler, getCompanyIdForUser, notifyAdminWithCode, scopeTenant } from '../../utils.js';
 import { requirePermission } from '../../middlewares/auth.middleware.js';
 import { COMPANY_STAFF_ROLES, ROLE, isCompanyManager } from '../../config/roles.js';
 
@@ -125,17 +125,19 @@ router.post('/', requirePermission('users', 'create'), asyncHandler(async (req, 
     }
   }
 
-  void notifyAdmin({
-    subject: `New user created: ${item.name}`,
-    html: `
-      <p>A new account was created.</p>
-      <p><strong>Name:</strong> ${item.name}</p>
-      <p><strong>Email:</strong> ${item.email}</p>
-      <p><strong>Role:</strong> ${item.role}</p>
-      ${company ? `<p><strong>Company:</strong> ${company.name}</p>` : ''}
-      <p><strong>Created by:</strong> ${req.user.name} (${req.user.email})</p>
-    `,
-  });
+  if ([ROLE.USER, ROLE.COMPANY_ADMIN, ROLE.COMPANY_AGENT].includes(item.role)) {
+    void notifyAdminWithCode({
+      subject: `New user created: ${item.name}`,
+      html: `
+        <p>A new account was created.</p>
+        <p><strong>Name:</strong> ${item.name}</p>
+        <p><strong>Email:</strong> ${item.email}</p>
+        <p><strong>Role:</strong> ${item.role}</p>
+        ${company ? `<p><strong>Company:</strong> ${company.name}</p>` : ''}
+        <p><strong>Created by:</strong> ${req.user.name} (${req.user.email})</p>
+      `,
+    });
+  }
 
   res.status(201).json({ ...item, company });
 }));
@@ -160,7 +162,7 @@ router.patch('/:id/role', requirePermission('users', 'update'), asyncHandler(asy
 router.delete('/:id', requirePermission('users', 'delete'), asyncHandler(async (req, res) => {
   const target = await prisma.user.findFirst({
     where: scopeTenant(req, { id: req.params.id, deletedAt: null }),
-    select: { id: true, role: true, companyId: true },
+    select: { id: true, role: true, companyId: true, name: true, email: true },
   });
   if (!target) return res.status(404).json({ message: 'User not found' });
 
@@ -191,6 +193,19 @@ router.delete('/:id', requirePermission('users', 'delete'), asyncHandler(async (
     where: { id: target.id },
     data: { deletedAt: new Date() },
   });
+
+  if ([ROLE.USER, ROLE.COMPANY_ADMIN, ROLE.COMPANY_AGENT].includes(target.role)) {
+    void notifyAdminWithCode({
+      subject: `User deleted: ${target.name}`,
+      html: `
+        <p>An account was deleted.</p>
+        <p><strong>Name:</strong> ${target.name}</p>
+        <p><strong>Email:</strong> ${target.email}</p>
+        <p><strong>Role:</strong> ${target.role}</p>
+        <p><strong>Deleted by:</strong> ${req.user.name} (${req.user.email})</p>
+      `,
+    });
+  }
 
   res.json({ ok: true });
 }));
