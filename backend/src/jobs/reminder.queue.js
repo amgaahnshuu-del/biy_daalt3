@@ -13,15 +13,17 @@ const defaultJobOptions = {
   removeOnFail: { count: 5000 },
 };
 
-export const reminderQueue = new Queue('reminders', {
-  connection: redis,
-  defaultJobOptions,
-});
+export const reminderQueue = redis
+  ? new Queue('reminders', {
+      connection: redis,
+      defaultJobOptions,
+    })
+  : null;
 
-export const reminderQueueScheduler = QueueScheduler
+export const reminderQueueScheduler = QueueScheduler && redis
   ? new QueueScheduler('reminders', { connection: redis })
   : null;
 
-export const reminderQueueEvents = QueueEvents
+export const reminderQueueEvents = QueueEvents && redis
   ? new QueueEvents('reminders', { connection: redis })
   : null;

@@ -44,17 +44,29 @@ router.post('/', requirePermission('reminders', 'create'), asyncHandler(async (r
     if (!deal) return res.status(400).json({ message: 'Deal not found' });
   }
 
+  const queueAvailable = Boolean(reminderQueue);
   const item = await prisma.reminder.create({
     data: dataWithTenant(req, {
       ...data,
       remindAt: remindAtDate,
       createdBy: req.user.id,
-      status: 'QUEUED',
+      status: queueAvailable ? 'QUEUED' : 'PENDING',
     }),
   });
 
-  const delay = Math.max(remindAtDate.getTime() - Date.now(), 0);
-  await reminderQueue.add('send-reminder', { reminderId: item.id }, { delay, jobId: `reminder:${item.id}` });
+  if (queueAvailable) {
+    const delay = Math.max(remindAtDate.getTime() - Date.now(), 0);
+    try {
+      await reminderQueue.add('send-reminder', { reminderId: item.id }, { delay, jobId: `reminder:${item.id}` });
+    } catch (err) {
+      console.log('Reminder queue add failed, skipping worker:', err?.message || err);
+      const updated = await prisma.reminder.update({
+        where: { id: item.id },
+        data: { status: 'PENDING' },
+      });
+      return res.status(201).json(updated);
+    }
+  }
 
   res.status(201).json(item);
 }));

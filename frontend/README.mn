@@ -1,0 +1,61 @@
+﻿# Frontend — CRM SaaS Mini
+
+## Товч танилцуулга
+React + Vite + Tailwind дээр ажилладаг web UI. Рольд суурилсан навигаци, хамгаалалттай route, EN/MN хэлний дэмжлэгтэй.
+
+## Гол боломжууд
+- Role-based navigation
+- Auth state `localStorage`-д хадгална
+- Dashboard, Marketplace, CRM, Support, Staff/Directory
+- EN/MN localization (LanguageContext)
+
+## Технологи
+- React 18
+- Vite
+- React Router
+- TailwindCSS
+- Axios + React Query
+
+## Route-ууд
+- `/login`
+- `/dashboard`
+- `/market`
+- `/products`
+- `/orders`
+- `/complaints`
+- `/contacts`
+- `/deals`
+- `/activities`
+- `/reminders`
+- `/directory`
+- `/applications`
+- `/staff`
+- `/notifications`
+- `/profile`
+- `/activity`
+
+## Тохиргоо (Environment)
+`frontend/.env.example`:
+- `VITE_API_URL` (default: `http://localhost:5000/api`)
+
+## Ажиллуулах
+1. `cd frontend`
+2. `npm ci`
+3. `npm run dev`
+
+## Скриптүүд
+- `npm run dev`
+- `npm run build`
+- `npm run preview`
+
+## Фолдер бүтэц
+- `src/App.jsx` — route & layout
+- `src/components/Layout.jsx` — role-based nav
+- `src/context/AuthContext.jsx` — auth state
+- `src/context/LanguageContext.jsx` — EN/MN орчуулга
+- `src/api/client.js` — Axios client
+- `src/pages/*` — UI хуудсууд
+
+## Нэмэлт
+- Auth token/хэрэглэгчийн мэдээлэл `localStorage`-д хадгалагдана.
+- API дуудлагад `Authorization: Bearer <token>` header автоматаар нэмэгдэнэ.

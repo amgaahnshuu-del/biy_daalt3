@@ -13,7 +13,8 @@ router.get('/summary', requirePermission('dashboard', 'read'), asyncHandler(asyn
   const cacheTtl = Math.max(Number(env.dashboardCacheTtl || 60), 0);
   const cacheKey = `dashboard:${req.tenantId}:${role}:${req.user.id}`;
 
-  if (cacheTtl > 0) {
+  const cacheEnabled = cacheTtl > 0 && redis;
+  if (cacheEnabled) {
     try {
       const cached = await redis.get(cacheKey);
       if (cached) {
@@ -25,7 +26,7 @@ router.get('/summary', requirePermission('dashboard', 'read'), asyncHandler(asyn
   }
 
   const send = async (payload) => {
-    if (cacheTtl > 0) {
+    if (cacheEnabled) {
       try {
         await redis.set(cacheKey, JSON.stringify(payload), 'EX', cacheTtl);
       } catch (err) {

@@ -1,8 +1,13 @@
 import { Worker } from 'bullmq';
-import { redis } from '../config/redis.js';
+import { redis, redisEnabled } from '../config/redis.js';
 import { prisma } from '../config/db.js';
 import { resend } from '../config/resend.js';
 import { env } from '../config/env.js';
+
+if (!redisEnabled || !redis) {
+  console.log('Redis disabled. Reminder worker will not start.');
+  process.exit(0);
+}
 
 const worker = new Worker('reminders', async (job) => {
   const { reminderId } = job.data;

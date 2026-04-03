@@ -6,7 +6,6 @@ import { useLanguage } from '../context/LanguageContext';
 
 export default function LoginPage() {
   const [mode, setMode] = useState('login');
-  const [selectedIndustry, setSelectedIndustry] = useState(null);
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -26,17 +25,6 @@ export default function LoginPage() {
   const isRegister = mode === 'register';
   const isCompany = form.role === 'COMPANY';
 
-  const industries = [
-    { id: 'business', label: 'Бизнес үйлчилгээ' },
-    { id: 'real-estate', label: 'Үл хөдлөх' },
-    { id: 'it', label: 'Программ хангамж' },
-    { id: 'media', label: 'Маркетинг & медиа' },
-    { id: 'manufacturing', label: 'Үйлдвэрлэл' },
-    { id: 'finance', label: 'Санхүү' },
-    { id: 'consumer', label: 'Хэрэглээний бараа' },
-    { id: 'health', label: 'Эрүүл мэнд' },
-    { id: 'other', label: 'Бусад' },
-  ];
 
   const scrollToForm = () => {
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -87,30 +75,6 @@ export default function LoginPage() {
       </header>
 
       <main className="landing-main">
-        <section className="hero">
-          <h1 className="hero-title">{t('heroTitle')}</h1>
-          <p className="hero-subtitle">{t('heroSubtitle')}</p>
-          <p className="hero-prompt">{t('heroPrompt')}</p>
-          <div className="industry-grid">
-            {industries.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`industry-card ${selectedIndustry === item.id ? 'active' : ''}`}
-                onClick={() => setSelectedIndustry(item.id)}
-              >
-                <span className="industry-check" aria-hidden="true" />
-                <span className="industry-label">{item.label}</span>
-              </button>
-            ))}
-          </div>
-          <div className="hero-cta">
-            <button className="btn-primary" onClick={() => { setMode('register'); scrollToForm(); }}>
-              {t('getStarted')}
-            </button>
-            <span className="hero-note">{t('noCard')}</span>
-          </div>
-        </section>
 
         <section className="auth-panel" ref={formRef}>
           <div className="auth-card">
